@@ -28,7 +28,7 @@ yearElement.innerText = Temporal.Now.plainDateISO().year
 
 function updateClock() {
   try {
-    const now = Temporal.Now.zonedDateTimeISO('America/Los_Angeles')
+    const now = Temporal.Now.zonedDateTimeISO('America/New_York')
     const localDate = Temporal.Now.plainDateISO()
     const emoji = plainTimeToEmoji(now.toPlainTime())
     const timeString = now.toLocaleString('en-US', {
@@ -45,7 +45,7 @@ function updateClock() {
           ? ' (yesterday)'
           : ''
 
-    clockTimeElement.textContent = `${emoji} ${timeString} Pacific${dateDifferenceString}`
+    clockTimeElement.textContent = `${emoji} ${timeString} Eastern${dateDifferenceString}`
   } catch (e) {
     console.error('Error updating clock:', e)
     if (window.stopStatusUpdate) return

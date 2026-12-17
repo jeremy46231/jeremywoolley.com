@@ -74,46 +74,12 @@ async function updateSlack() {
     /** @type {null | string | Element} */
     let statusEmoji = null
 
-    // Commented out to keep status private (only show online/offline)
-    // const customEmojiInfo = slackData.status_emoji_display_info?.[0]
-    // if (
-    //   slackData.status_emoji &&
-    //   slackData.status_emoji !== ':tw_musical_note:'
-    // ) {
-    //   if (customEmojiInfo?.unicode) {
-    //     statusEmoji = String.fromCodePoint(
-    //       parseInt(customEmojiInfo.unicode, 16)
-    //     )
-    //   } else if (customEmojiInfo?.display_url) {
-    //     const img = document.createElement('img')
-    //     img.src = customEmojiInfo.display_url
-    //     img.alt = slackData.status_emoji
-    //     img.style.display = 'inline'
-    //     img.style.height = '1em'
-    //     img.style.width = '1em'
-    //     img.style.verticalAlign = '-0.1em'
-    //     statusEmoji = img
-    //   } else {
-    //     statusEmoji = slackData.status_emoji
-    //   }
-    // } else if (slackData.huddle_state === 'in_a_huddle') {
-    //   statusEmoji = '🎧'
-    // }
     if (slackData.presence === 'active') {
       statusEmoji = '🟢'
     } else {
       statusEmoji = '⚪️'
     }
 
-    // Commented out to keep status private (only show online/offline)
-    // if (
-    //   slackData.status_text &&
-    //   slackData.status_emoji !== ':tw_musical_note:'
-    // ) {
-    //   statusText = slackData.status_text
-    // } else if (slackData.huddle_state === 'in_a_huddle') {
-    //   statusText = 'In a huddle'
-    // }
     statusText =
       slackData.presence === 'active' ? 'Active on Slack' : 'Away from Slack'
 
@@ -289,7 +255,6 @@ async function updateGitHub() {
         if (cache && cache.sha === fullSha) {
           message = cache.message
         } else {
-          // Fetch commit details from GitHub API
           // Fetch commit details from GitHub API
           /** @type {{commit: {message: string}}} */
           const commitData = await (

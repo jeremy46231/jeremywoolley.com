@@ -64,38 +64,60 @@ function updateClock() {
   clockElement.classList.remove('loading')
 }
 
-async function updateSlack() {
-  try {
-    const { presence } = await (await fetch('/api/slack')).json()
-    if (window.stopStatusUpdate) return
-    slackStatusElement.textContent =
-      presence === 'active' ? '🟢 Active on Slack' : '⚪️ Away from Slack'
-    slackElement.classList.remove('loading', 'error')
-  } catch (e) {
-    console.error('Error updating Slack status:', e)
-    if (window.stopStatusUpdate) return
-    slackElement.classList.remove('loading')
-    slackElement.classList.add('error')
-    slackStatusElement.textContent = '⚪️ Error loading Slack status'
-  }
+const live = { music: null, github: null, slack: null }
+const loadingUntil = Date.now() + 10000
+let musicSuffix = null
+let githubSuffix = null
+
+function receive(message) {
+  if (window.stopStatusUpdate) return
+  if (message.server_time) syncClock(message.server_time)
+  if (!(message.topic in live)) return
+  live[message.topic] = message.data
+  if (message.topic === 'music') renderMusic()
+  if (message.topic === 'github') renderGitHub()
+  if (message.topic === 'slack') updateSlack()
 }
 
-const musicHost = 'live.jeremywoolley.com'
-let musicState = null
-let musicLastContact = Date.now()
-let musicSuffix = null
+function connect() {
+  let delay = 1000
+  const open = () => {
+    if (window.stopStatusUpdate) return
+    const socket = new WebSocket(
+      `wss://live.jeremywoolley.com/ws?topics=${Object.keys(live).join(',')}`
+    )
+    socket.addEventListener('open', () => {
+      delay = 1000
+    })
+    socket.addEventListener('message', (event) => {
+      if (window.stopStatusUpdate) return socket.close()
+      receive(JSON.parse(event.data))
+    })
+    socket.addEventListener('close', () => {
+      setTimeout(open, delay)
+      delay = Math.min(delay * 2, 30000)
+    })
+  }
+  open()
+}
 
-function receiveMusic(message) {
-  if (window.stopStatusUpdate) return
-  musicLastContact = Date.now()
-  if (message.server_time) syncClock(message.server_time)
-  if (message.type === 'ping') return
-  musicState = message
-  renderMusic()
+function settle(element, shown) {
+  element.classList.remove('loading')
+  element.style.display = shown ? '' : 'none'
+}
+
+function updateSlack() {
+  const slack = live.slack
+  if (!slack && Date.now() < loadingUntil) return
+  settle(slackElement, slack)
+  if (!slack) return
+  slackStatusElement.textContent =
+    slack.presence === 'active' ? '🟢 Active on Slack' : '⚪️ Away from Slack'
 }
 
 function renderMusic() {
-  const track = musicState && musicState.track
+  const music = live.music
+  const track = music && music.track
   if (!track || !track.title) {
     musicStatusElement.textContent = ''
     musicSuffix = null
@@ -116,7 +138,7 @@ function renderMusic() {
     playing: 'Now playing: ',
     paused: 'Paused: ',
     stopped: '',
-  }[musicState.state]
+  }[music.state]
   musicSuffix = document.createTextNode('')
   musicStatusElement.textContent = prefix
   musicStatusElement.append(link, musicSuffix)
@@ -124,16 +146,11 @@ function renderMusic() {
 }
 
 function updateMusic() {
-  const now = Date.now()
-  const sinceContact = now - musicLastContact
-  if (!musicState && sinceContact <= 10000) return
-  const hidden = !musicSuffix || sinceContact > 120000
+  if (!live.music && Date.now() < loadingUntil) return
+  settle(musicElement, musicSuffix)
+  if (!musicSuffix) return
 
-  musicElement.classList.remove('loading')
-  musicElement.style.display = hidden ? 'none' : ''
-  if (hidden) return
-
-  const { state, track, position_ms, as_of, started_at, ended_at } = musicState
+  const { state, track, position_ms, as_of, started_at, ended_at } = live.music
   if (state === 'stopped') {
     const durationString = formatAgo(
       ended_at != null ? ended_at : started_at,
@@ -153,108 +170,42 @@ function updateMusic() {
     : ''
 }
 
-async function connectMusic() {
-  try {
-    receiveMusic(await (await fetch(`https://${musicHost}/now`)).json())
-  } catch (e) {
-    console.error('Error loading music status:', e)
+function renderGitHub() {
+  const push = live.github
+  if (!push) {
+    githubSuffix = null
+    return
   }
-
-  let delay = 1000
-  const open = () => {
-    if (window.stopStatusUpdate) return
-    const socket = new WebSocket(`wss://${musicHost}/ws`)
-    socket.addEventListener('open', () => {
-      delay = 1000
-    })
-    socket.addEventListener('message', (event) => {
-      if (window.stopStatusUpdate) return socket.close()
-      receiveMusic(JSON.parse(event.data))
-    })
-    socket.addEventListener('close', () => {
-      setTimeout(open, delay)
-      delay = Math.min(delay * 2, 30000)
-    })
-  }
-  open()
+  const link = document.createElement('a')
+  link.href = `https://github.com/${push.repo}/commit/${push.sha}`
+  const code = document.createElement('code')
+  code.textContent = push.sha.substring(0, 7)
+  link.append(code)
+  const message =
+    push.message.length > 100 ? `${push.message.slice(0, 100)}…` : push.message
+  githubSuffix = document.createTextNode('')
+  githubStatusElement.textContent = ''
+  githubStatusElement.append(link, `: "${message}"`, githubSuffix)
+  updateGitHub()
 }
 
-async function updateGitHub() {
-  try {
-    const events = await (
-      await fetch('https://api.github.com/users/jeremy46231/events')
-    ).json()
-    if (window.stopStatusUpdate) return
-
-    const latestPush = Array.isArray(events)
-      ? events.find(
-          (event) =>
-            event.type === 'PushEvent' && event.actor.login === 'jeremy46231'
-        )
-      : null
-    if (!latestPush) throw new Error('No recent push events found')
-
-    const repo = latestPush.repo.name
-    const sha = latestPush.payload.head
-    let message
-    const cache = JSON.parse(localStorage.getItem('github_commit_cache'))
-    if (cache && cache.sha === sha) {
-      message = cache.message
-    } else {
-      const commit = await (
-        await fetch(`https://api.github.com/repos/${repo}/commits/${sha}`)
-      ).json()
-      if (window.stopStatusUpdate) return
-      const line = commit.commit.message.split('\n')[0]
-      message = line.length > 100 ? `${line.slice(0, 100)}…` : line
-      localStorage.setItem(
-        'github_commit_cache',
-        JSON.stringify({ sha, message })
-      )
-    }
-
-    const link = document.createElement('a')
-    link.href = `https://github.com/${repo}/commit/${sha}`
-    const code = document.createElement('code')
-    code.textContent = sha.substring(0, 7)
-    link.append(code)
-    const ago = formatAgo(Date.parse(latestPush.created_at), trueNow())
-    githubStatusElement.textContent = ''
-    githubStatusElement.append(link, `: "${message}" (${ago} ago)`)
-    githubElement.classList.remove('loading', 'error')
-  } catch (e) {
-    console.error('Error updating GitHub status:', e)
-    if (window.stopStatusUpdate) return
-    githubElement.classList.remove('loading')
-    githubElement.classList.add('error')
-    githubStatusElement.textContent = 'Error loading GitHub status'
-  }
+function updateGitHub() {
+  if (!live.github && Date.now() < loadingUntil) return
+  settle(githubElement, githubSuffix)
+  if (!githubSuffix) return
+  githubSuffix.data = ` (${formatAgo(live.github.pushed_at, trueNow())} ago)`
 }
 
-connectMusic()
+connect()
 ;(async () => {
   while (true) {
     if (window.stopStatusUpdate) break
     updateClock()
+    updateSlack()
     updateMusic()
+    updateGitHub()
     const msLeftInSecond = 1000 - (trueNow() % 1000)
     await sleep(msLeftInSecond)
-  }
-})()
-;(async () => {
-  while (true) {
-    while (document.visibilityState !== 'visible') await sleep(500)
-    if (window.stopStatusUpdate) break
-    await updateSlack()
-    await sleep(30000)
-  }
-})()
-;(async () => {
-  while (true) {
-    while (document.visibilityState !== 'visible') await sleep(500)
-    if (window.stopStatusUpdate) break
-    await updateGitHub()
-    await sleep(90000)
   }
 })()
 

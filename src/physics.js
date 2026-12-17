@@ -26,7 +26,17 @@ export function start(motionPermission, options = {}) {
     console.error(`No element matches ${config.contentSelector}`)
     return
   }
-  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  const graphemes = Intl.Segmenter
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : {
+        *segment(text) {
+          let index = 0
+          for (const segment of text) {
+            yield { segment, index }
+            index += segment.length
+          }
+        },
+      }
   const inkCanvas = document.createElement('canvas')
   const inkContext = inkCanvas.getContext('2d', { willReadFrequently: true })
   window.stopStatusUpdate = true

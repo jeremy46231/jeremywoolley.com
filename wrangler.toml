@@ -1,5 +1,4 @@
 name = "jeremywoolley"
-main = "worker.js"
 compatibility_date = "2026-12-15"
 
 routes = [
@@ -9,4 +8,4 @@ routes = [
 
 [assets]
 directory = "./src"
-binding = "ASSETS"
+not_found_handling = "404-page"

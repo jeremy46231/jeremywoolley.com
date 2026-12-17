@@ -11,13 +11,6 @@ const musicStatusElement = document.getElementById('music-status')
 const githubElement = document.getElementById('github')
 const githubStatusElement = document.getElementById('github-status')
 
-ageElement.textContent = ageOn(
-  Date.now(),
-  { year: 2008, month: 11, day: 14 },
-  'America/Los_Angeles'
-)
-yearElement.textContent = new Date().getFullYear()
-
 let clockOffset = 0
 let clockSynced = false
 
@@ -40,6 +33,16 @@ const easternClockFormat = new Intl.DateTimeFormat('en-US', {
   second: '2-digit',
   hour12: true,
 })
+
+function updateDates() {
+  const now = trueNow()
+  const age = String(
+    ageOn(now, { year: 2008, month: 11, day: 14 }, 'America/Los_Angeles')
+  )
+  const year = String(new Date(now).getFullYear())
+  if (ageElement.textContent !== age) ageElement.textContent = age
+  if (yearElement.textContent !== year) yearElement.textContent = year
+}
 
 function updateClock() {
   try {
@@ -200,6 +203,7 @@ connect()
 ;(async () => {
   while (true) {
     if (window.stopStatusUpdate) break
+    updateDates()
     updateClock()
     updateSlack()
     updateMusic()

@@ -59,6 +59,20 @@ footer {
 
 #accounts {
   padding-inline-start: 1.5em;
+  list-style: none;
+}
+#accounts li {
+  position: relative;
+}
+#accounts li::before {
+  content: '';
+  position: absolute;
+  left: -13.5px;
+  top: 10.5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 :is(body.physics-effect-active *) {
@@ -78,6 +92,7 @@ footer {
   margin: 0;
   transform-origin: center center;
   white-space: nowrap;
+  line-height: normal;
   pointer-events: initial;
   /* user-select: initial; */
   /* background-color: antiquewhite; */

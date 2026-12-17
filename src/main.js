@@ -4,8 +4,8 @@ const clockElement = document.getElementById('clock')
 const clockTimeElement = document.getElementById('clock-time')
 const slackElement = document.getElementById('slack')
 const slackStatusElement = document.getElementById('slack-status')
-const lastFMElement = document.getElementById('lastfm')
-const lastFMStatusElement = document.getElementById('lastfm-status')
+const musicElement = document.getElementById('music')
+const musicStatusElement = document.getElementById('music-status')
 const githubElement = document.getElementById('github')
 const githubStatusElement = document.getElementById('github-status')
 
@@ -133,60 +133,108 @@ async function updateSlack() {
   }
 }
 
-async function updateLastFM() {
-  try {
-    /**
-     * @typedef {Object} LastFMTrack
-     * @property {string} name
-     * @property {{'#text': string}} artist
-     * @property {string} [url]
-     * @property {{uts: string}} [date]
-     * @property {{nowplaying: string}} ['@attr']
-     */
+const musicHost = 'live.jeremywoolley.com'
+let musicState = null
+let musicClockOffset = 0
+let musicLastContact = Date.now()
+let musicSuffix = null
 
-    /** @type {LastFMTrack[]} */
-    const recentTracks = (await (await fetch('/api/lastfm')).json())
-      .recenttracks.track
-    if (window.stopStatusUpdate) return
-    const nowPlaying = recentTracks.find(
-      (song) => song?.['@attr']?.nowplaying === 'true'
-    )
-    if (nowPlaying) {
-      const link = document.createElement('a')
-      link.href = 'https://www.last.fm/user/jeremy46231' // nowPlaying.url
-      link.textContent = `${nowPlaying.name} by ${
-        nowPlaying.artist['#text'].split('; ')[0]
-      }`
-      lastFMStatusElement.textContent = 'Now playing: '
-      lastFMStatusElement.append(link)
-    } else {
-      const lastTrack = recentTracks[0]
-      const date = Temporal.Instant.fromEpochMilliseconds(
-        lastTrack.date.uts * 1000
-      )
-      const duration = Temporal.Now.instant().since(date)
-      const durationString = formatDuration(
-        duration,
-        date.toZonedDateTimeISO(Temporal.Now.timeZoneId())
-      )
-      const link = document.createElement('a')
-      link.href = 'https://www.last.fm/user/jeremy46231' // lastTrack.url
-      link.textContent = `${lastTrack.name} by ${
-        lastTrack.artist['#text'].split('; ')[0]
-      }`
-      lastFMStatusElement.textContent = ''
-      lastFMStatusElement.append(link)
-      lastFMStatusElement.append(` (${durationString} ago)`)
-    }
-    console.log('Last.fm status:', lastFMStatusElement.innerText)
-
-    lastFMElement.classList.remove('loading')
-    lastFMElement.style.display = ''
-  } catch (e) {
-    console.error('Error updating last.fm status:', e)
-    if (window.stopStatusUpdate) return
-    lastFMElement.style.display = 'none'
+function receiveMusic(message) {
+  if (window.stopStatusUpdate) return
+  musicLastContact = Date.now()
+  if (message.server_time) {
+    musicClockOffset = message.server_time - Date.now()
   }
+  if (message.type === 'ping') return
+  musicState = message
+  renderMusic()
+}
+
+function renderMusic() {
+  const track = musicState?.track
+  if (!track?.title) {
+    musicStatusElement.textContent = ''
+    musicSuffix = null
+    return
+  }
+
+  const artists = (track.artists ?? [])
+    .map((artist) => artist.name)
+    .filter(Boolean)
+    .join(', ')
+  const href = track.links?.spotify ?? track.links?.youtube
+  const link = document.createElement(href ? 'a' : 'span')
+  if (href) link.href = href
+  link.textContent = artists ? `${track.title} by ${artists}` : track.title
+
+  const prefix = {
+    playing: 'Now playing: ',
+    paused: 'Paused: ',
+    stopped: '',
+  }[musicState.state]
+  musicSuffix = document.createTextNode('')
+  musicStatusElement.textContent = prefix
+  musicStatusElement.append(link, musicSuffix)
+  console.log('Music status:', musicState.state, link.textContent)
+  updateMusic()
+}
+
+function updateMusic() {
+  const now = Date.now()
+  const sinceContact = now - musicLastContact
+  if (!musicState && sinceContact <= 10_000) return
+  const hidden = !musicSuffix || sinceContact > 120_000
+
+  musicElement.classList.remove('loading')
+  musicElement.style.display = hidden ? 'none' : ''
+  if (hidden) return
+
+  const { state, track, position_ms, as_of, started_at, ended_at } =
+    musicState
+  if (state === 'stopped') {
+    const date = Temporal.Instant.fromEpochMilliseconds(ended_at ?? started_at)
+    const durationString = formatDuration(
+      Temporal.Now.instant().since(date),
+      date.toZonedDateTimeISO(Temporal.Now.timeZoneId())
+    )
+    musicSuffix.data = ` (${durationString} ago)`
+    return
+  }
+
+  const elapsed = state === 'playing' ? now + musicClockOffset - as_of : 0
+  const position = Math.min(
+    Math.max(position_ms + elapsed, 0),
+    track.duration_ms ?? Infinity
+  )
+  musicSuffix.data = track.duration_ms
+    ? ` (${formatTime(position)} / ${formatTime(track.duration_ms)})`
+    : ''
+}
+
+async function connectMusic() {
+  try {
+    receiveMusic(await (await fetch(`https://${musicHost}/now`)).json())
+  } catch (e) {
+    console.error('Error loading music status:', e)
+  }
+
+  let delay = 1000
+  const open = () => {
+    if (window.stopStatusUpdate) return
+    const socket = new WebSocket(`wss://${musicHost}/ws`)
+    socket.addEventListener('open', () => {
+      delay = 1000
+    })
+    socket.addEventListener('message', (event) => {
+      if (window.stopStatusUpdate) return socket.close()
+      receiveMusic(JSON.parse(event.data))
+    })
+    socket.addEventListener('close', () => {
+      setTimeout(open, delay)
+      delay = Math.min(delay * 2, 30_000)
+    })
+  }
+  open()
 }
 
 async function updateGitHub() {
@@ -298,10 +346,12 @@ async function updateGitHub() {
 }
 
 window.stopStatusUpdate = false
+connectMusic()
 ;(async () => {
   while (true) {
     if (window.stopStatusUpdate) break
     updateClock()
+    updateMusic()
     const msLeftInSecond =
       1000 - (Temporal.Now.instant().epochMilliseconds % 1000)
     await sleep(msLeftInSecond) // Update every second (aligned with clock)
@@ -311,7 +361,7 @@ window.stopStatusUpdate = false
   while (true) {
     while (document.visibilityState !== 'visible') await sleep(500)
     if (window.stopStatusUpdate) break
-    await Promise.all([updateSlack() /*, updateLastFM() */])
+    await updateSlack()
     await sleep(30_000)
   }
 })()
@@ -325,6 +375,11 @@ window.stopStatusUpdate = false
 })()
 
 // Helper functions
+
+function formatTime(ms) {
+  const seconds = Math.floor(ms / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))

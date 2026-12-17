@@ -83,6 +83,9 @@ async function activatePhysicsEffect(options = {}) {
     )
     let node
     const nodesToReplace = []
+    const pseudoStyles = [
+      '[data-physics-hide-before]::before, [data-physics-hide-after]::after { content: none !important; }',
+    ]
 
     // First pass: Identify text nodes and prepare replacements
     while ((node = walker.nextNode())) {
@@ -98,6 +101,34 @@ async function activatePhysicsEffect(options = {}) {
         parent.classList.contains('physics-object') ||
         parent.classList.contains('physics-placeholder')
       ) {
+        continue
+      }
+
+      if (node instanceof Element) {
+        for (const pseudo of ['before', 'after']) {
+          const style = getComputedStyle(node, `::${pseudo}`)
+          if (['none', 'normal'].includes(style.content)) continue
+          const id = physicsObjects.length
+          const declarations = [...style]
+            .filter((property) => property !== 'content')
+            .map(
+              (property) => `${property}: ${style.getPropertyValue(property)};`
+            )
+          pseudoStyles.push(
+            `:where([data-physics-pseudo="${id}"]) { ${declarations.join(' ')} }`
+          )
+          const copy = document.createElement('span')
+          copy.dataset.physicsPseudo = id
+          copy.classList.add('physics-placeholder')
+          node.toggleAttribute(`data-physics-hide-${pseudo}`, true)
+          node[pseudo === 'before' ? 'prepend' : 'append'](copy)
+          physicsObjects.push({ element: copy })
+        }
+      }
+
+      if (node instanceof HTMLButtonElement) {
+        node.classList.add('physics-placeholder')
+        physicsObjects.push({ element: node })
         continue
       }
 
@@ -139,6 +170,10 @@ async function activatePhysicsEffect(options = {}) {
         nodesToReplace.push({ oldNode: node, fragment: fragment })
       }
     }
+
+    const pseudoStyleElement = document.createElement('style')
+    pseudoStyleElement.textContent = pseudoStyles.join('\n')
+    document.head.append(pseudoStyleElement)
 
     // Second pass: Perform replacements
     nodesToReplace.forEach(({ oldNode, fragment }) => {

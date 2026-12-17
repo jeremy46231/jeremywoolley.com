@@ -1,13 +1,3 @@
-async function handleLastFM(env) {
-  if (!env.LASTFM_KEY) {
-    return new Response('Missing LASTFM_KEY', { status: 500 })
-  }
-
-  return fetch(
-    `https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=jeremy46231&api_key=${env.LASTFM_KEY}&format=json`
-  )
-}
-
 async function handleSlack(env) {
   if (!env.SLACK_TOKEN) {
     return new Response('Missing SLACK_TOKEN', { status: 500 })
@@ -47,10 +37,6 @@ async function handleSlack(env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
-
-    if (url.pathname === '/api/lastfm') {
-      return handleLastFM(env)
-    }
 
     if (url.pathname === '/api/slack') {
       return handleSlack(env)

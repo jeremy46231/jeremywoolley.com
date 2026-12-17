@@ -114,7 +114,8 @@ async function updateSlack() {
     // } else if (slackData.huddle_state === 'in_a_huddle') {
     //   statusText = 'In a huddle'
     // }
-    statusText = slackData.presence === 'active' ? 'Active' : 'Away'
+    statusText =
+      slackData.presence === 'active' ? 'Active on Slack' : 'Away from Slack'
 
     console.log('Slack status:', statusText)
 
@@ -231,7 +232,7 @@ async function updateGitHub() {
         const lastCommit =
           latestPush.payload.commits[latestPush.payload.commits.length - 1]
         message = lastCommit.message.split('\n')[0].slice(0, 101)
-        if (message.length > 100) message[100] = '…'
+        if (message.length > 100) message = message.slice(0, 100) + '…'
       } else {
         // Try to get from cache first
         const cachedData = localStorage.getItem('github_commit_cache')
@@ -251,7 +252,7 @@ async function updateGitHub() {
           if (window.stopStatusUpdate) return
 
           message = commitData.commit.message.split('\n')[0].slice(0, 101)
-          if (message.length > 100) message[100] = '…'
+          if (message.length > 100) message = message.slice(0, 100) + '…'
 
           // Cache the result
           localStorage.setItem(
@@ -310,7 +311,6 @@ window.stopStatusUpdate = false
   while (true) {
     while (document.visibilityState !== 'visible') await sleep(500)
     if (window.stopStatusUpdate) break
-    // updateLastFM() disabled: last.fm's API now requires a Pro subscription
     await Promise.all([updateSlack() /*, updateLastFM() */])
     await sleep(30_000)
   }

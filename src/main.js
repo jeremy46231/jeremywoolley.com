@@ -180,12 +180,11 @@ async function updateLastFM() {
     console.log('Last.fm status:', lastFMStatusElement.innerText)
 
     lastFMElement.classList.remove('loading')
+    lastFMElement.style.display = ''
   } catch (e) {
     console.error('Error updating last.fm status:', e)
     if (window.stopStatusUpdate) return
-    lastFMElement.classList.remove('loading')
-    lastFMElement.classList.add('error')
-    lastFMStatusElement.textContent = 'Error loading last.fm data'
+    lastFMElement.style.display = 'none'
   }
 }
 
@@ -311,7 +310,8 @@ window.stopStatusUpdate = false
   while (true) {
     while (document.visibilityState !== 'visible') await sleep(500)
     if (window.stopStatusUpdate) break
-    await Promise.all([updateSlack(), updateLastFM()])
+    // updateLastFM() disabled: last.fm's API now requires a Pro subscription
+    await Promise.all([updateSlack() /*, updateLastFM() */])
     await sleep(30_000)
   }
 })()

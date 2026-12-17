@@ -6,10 +6,8 @@ body {
     Avenir,
     Segoe UI,
     Helvetica Neue,
-    Cantarell,
-    Ubuntu,
     Roboto,
-    Noto,
+    Noto Sans,
     Helvetica,
     Arial,
     sans-serif;
@@ -28,6 +26,7 @@ a {
 }
 code {
   font-family:
+    ui-monospace,
     Menlo,
     Consolas,
     Monaco,
@@ -52,6 +51,7 @@ h1 {
   margin: 24px 0;
   margin: 1.5rem 0;
   font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
 }
 #status .loading {
   opacity: 0.5;

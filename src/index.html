@@ -2,7 +2,7 @@
 <!--
   hi! this website is pure, static, unminified HTML, CSS, and JS, take a look around :D
 -->
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <title>Jeremy Woolley</title>
@@ -24,11 +24,146 @@
     <meta property="profile:last_name" content="Woolley" />
     <meta property="profile:gender" content="male" />
 
-    <link rel="stylesheet" href="/style.css" />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        background: Canvas;
+      }
+      body {
+        font-family:
+          -apple-system,
+          BlinkMacSystemFont,
+          Avenir Next,
+          Avenir,
+          Segoe UI,
+          Helvetica Neue,
+          Roboto,
+          Noto Sans,
+          Helvetica,
+          Arial,
+          sans-serif;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        word-wrap: break-word;
+        overflow-wrap: break-word;
+        margin: 32px;
+        margin: 2rem;
+        max-width: 800px;
+        max-width: 50rem;
+      }
+      h1 {
+        margin-bottom: 24px;
+        margin-bottom: 1.5rem;
+        line-height: 1;
+        text-wrap: balance;
+      }
+      p {
+        margin: 16px 0;
+        margin: 1rem 0;
+        text-wrap: pretty;
+      }
+      a {
+        color: blue;
+        text-underline-offset: 0.0625em;
+        text-decoration-thickness: 0.09375em;
+      }
+      code {
+        font-family:
+          ui-monospace,
+          Menlo,
+          Consolas,
+          Monaco,
+          Liberation Mono,
+          Lucida Console,
+          monospace;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        padding: 0 0.25em;
+        border: 0;
+        border-radius: 0.25em;
+        background: rgba(128, 128, 128, 0.2);
+      }
+
+      #status {
+        list-style: none;
+        padding-left: 16px;
+        padding-left: 1rem;
+        margin: 24px 0;
+        margin: 1.5rem 0;
+        font-size: 0.9em;
+        font-variant-numeric: tabular-nums;
+      }
+      #status .loading {
+        opacity: 0.5;
+        filter: grayscale();
+      }
+      #accounts {
+        padding-left: 1.5em;
+        list-style: none;
+      }
+      #accounts li {
+        position: relative;
+      }
+      #accounts li:before {
+        content: '';
+        position: absolute;
+        left: -13.5px;
+        top: 10.5px;
+        width: 5px;
+        height: 5px;
+        -webkit-border-radius: 50%;
+        -moz-border-radius: 50%;
+        border-radius: 50%;
+        background: #000;
+        background: currentColor;
+      }
+      footer {
+        margin-top: 3em;
+        opacity: 0.65;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        a {
+          color: #9e9eff;
+        }
+        footer {
+          opacity: 0.8;
+        }
+      }
+
+      body.physics-effect-active * {
+        text-decoration: none !important;
+        filter: none !important;
+        pointer-events: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      body.physics-effect-active a .physics-object {
+        text-decoration: underline 0.09375em !important;
+      }
+      .physics-placeholder {
+        visibility: hidden;
+      }
+      .physics-object {
+        position: fixed;
+        z-index: 100;
+        margin: 0;
+        white-space: nowrap;
+        line-height: normal;
+        pointer-events: initial;
+      }
+    </style>
     <script src="/main.js" type="module"></script>
     <link rel="modulepreload" href="/time.js" />
     <link rel="dns-prefetch" href="https://live.jeremywoolley.com" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <noscript>
       <style>
         .js-only {
@@ -42,7 +177,7 @@
     <main>
       <h1>Hi, I'm Jeremy!</h1>
 
-      <p><span id="age">18</span> year old developer and computer nerd :D</p>
+      <p><span id="age">18</span>-year-old developer and computer nerd :D</p>
 
       <p>
         I'm doing a year-long fellowship at
@@ -98,12 +233,11 @@
     </main>
     <footer>
       <p>
-        &copy; <span id="year">2025</span> Jeremy Woolley &mdash;
+        &copy; <span id="year">2025</span> Jeremy Woolley,
         <a href="https://github.com/jeremy46231/jeremywoolley.com"
           >MIT license</a
-        >
-        <span class="js-only">
-          &mdash;
+        ><span class="js-only"
+          >,
           <button
             onclick="
               const motion = window.DeviceMotionEvent?.requestPermission?.()

@@ -21,6 +21,8 @@ body {
 }
 a {
   color: blue;
+  text-underline-offset: 0.0625em;
+  text-decoration-thickness: 0.09375em;
 }
 code {
   font-family:
@@ -75,30 +77,27 @@ footer {
   background: currentColor;
 }
 
-:is(body.physics-effect-active *) {
+body.physics-effect-active * {
   text-decoration: none !important;
   filter: none !important;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
 }
+body.physics-effect-active a .physics-object {
+  text-decoration: underline 0.09375em !important;
+}
 .physics-placeholder {
   visibility: hidden;
-  /* opacity: 0.05; */
 }
 .physics-object {
   position: fixed;
   z-index: 100;
   margin: 0;
-  transform-origin: center center;
   white-space: nowrap;
   line-height: normal;
   pointer-events: initial;
-  /* user-select: initial; */
-  /* background-color: antiquewhite; */
 }
-
-/* Base styles */
 
 *,
 *::before,
@@ -121,6 +120,9 @@ button,
 textarea,
 select {
   font: inherit;
+}
+button {
+  padding-inline: 0.25em;
 }
 
 p,

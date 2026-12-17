@@ -1,3 +1,5 @@
+import { ageOn, clockEmoji, dayDifference, formatAgo } from '/time.js'
+
 const ageElement = document.getElementById('age')
 const yearElement = document.getElementById('year')
 const clockElement = document.getElementById('clock')
@@ -9,35 +11,42 @@ const musicStatusElement = document.getElementById('music-status')
 const githubElement = document.getElementById('github')
 const githubStatusElement = document.getElementById('github-status')
 
-// Update my age if needed
-const birthday = Temporal.ZonedDateTime.from(
-  '2008-11-14T00:00-08[America/Los_Angeles]'
+ageElement.textContent = ageOn(
+  Date.now(),
+  { year: 2008, month: 11, day: 14 },
+  'America/Los_Angeles'
 )
-const age = Temporal.Now.instant().since(birthday).round({
-  largestUnit: 'years',
-  relativeTo: birthday,
-  roundingMode: 'trunc',
-}).years
-// const article =
-//   age.toFixed()[0] === '8' || age === 11 || age === 18 ? 'an' : 'a'
-ageElement.textContent = age
+yearElement.textContent = new Date().getFullYear()
 
-// Update the copyright year if needed
-// I don't think this is how the legal system works, but it makes my website look more up-to-date ;)
-yearElement.innerText = Temporal.Now.plainDateISO().year
+let clockOffset = 0
+let clockSynced = false
+
+function trueNow() {
+  return Date.now() + clockOffset
+}
+
+function syncClock(serverTime) {
+  const estimate = serverTime - Date.now()
+  if (!clockSynced || estimate > clockOffset || estimate < clockOffset - 1000) {
+    clockOffset = estimate
+  }
+  clockSynced = true
+}
+
+const easternClockFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: true,
+})
 
 function updateClock() {
   try {
-    const now = Temporal.Now.zonedDateTimeISO('America/New_York')
-    const localDate = Temporal.Now.plainDateISO()
-    const emoji = plainTimeToEmoji(now.toPlainTime())
-    const timeString = now.toLocaleString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: true,
-    })
-    const dateDifference = localDate.until(now.toPlainDate()).days
+    const now = trueNow()
+    const emoji = clockEmoji(now, 'America/New_York')
+    const timeString = easternClockFormat.format(now)
+    const dateDifference = dayDifference(now, 'America/New_York')
     const dateDifferenceString =
       dateDifference > 0
         ? ' (tomorrow)'
@@ -57,39 +66,11 @@ function updateClock() {
 
 async function updateSlack() {
   try {
-    /**
-     * @typedef {Object} SlackStatus
-     * @property {string} [status_emoji]
-     * @property {string} [status_text]
-     * @property {string} [huddle_state]
-     * @property {string} [presence]
-     * @property {Array<{unicode?: string, display_url?: string}>} [status_emoji_display_info]
-     */
-
-    /** @type {SlackStatus} */
-    const slackData = await (await fetch('/api/slack')).json()
+    const { presence } = await (await fetch('/api/slack')).json()
     if (window.stopStatusUpdate) return
-
-    let statusText = ''
-    /** @type {null | string | Element} */
-    let statusEmoji = null
-
-    if (slackData.presence === 'active') {
-      statusEmoji = '🟢'
-    } else {
-      statusEmoji = '⚪️'
-    }
-
-    statusText =
-      slackData.presence === 'active' ? 'Active on Slack' : 'Away from Slack'
-
-    console.log('Slack status:', statusText)
-
-    slackStatusElement.textContent = ''
-    slackStatusElement.append(statusEmoji)
-    slackStatusElement.append(` ${statusText}`)
-    slackElement.classList.remove('loading')
-    slackElement.classList.remove('error')
+    slackStatusElement.textContent =
+      presence === 'active' ? '🟢 Active on Slack' : '⚪️ Away from Slack'
+    slackElement.classList.remove('loading', 'error')
   } catch (e) {
     console.error('Error updating Slack status:', e)
     if (window.stopStatusUpdate) return
@@ -101,16 +82,13 @@ async function updateSlack() {
 
 const musicHost = 'live.jeremywoolley.com'
 let musicState = null
-let musicClockOffset = 0
 let musicLastContact = Date.now()
 let musicSuffix = null
 
 function receiveMusic(message) {
   if (window.stopStatusUpdate) return
   musicLastContact = Date.now()
-  if (message.server_time) {
-    musicClockOffset = message.server_time - Date.now()
-  }
+  if (message.server_time) syncClock(message.server_time)
   if (message.type === 'ping') return
   musicState = message
   renderMusic()
@@ -141,7 +119,6 @@ function renderMusic() {
   musicSuffix = document.createTextNode('')
   musicStatusElement.textContent = prefix
   musicStatusElement.append(link, musicSuffix)
-  console.log('Music status:', musicState.state, link.textContent)
   updateMusic()
 }
 
@@ -155,19 +132,14 @@ function updateMusic() {
   musicElement.style.display = hidden ? 'none' : ''
   if (hidden) return
 
-  const { state, track, position_ms, as_of, started_at, ended_at } =
-    musicState
+  const { state, track, position_ms, as_of, started_at, ended_at } = musicState
   if (state === 'stopped') {
-    const date = Temporal.Instant.fromEpochMilliseconds(ended_at ?? started_at)
-    const durationString = formatDuration(
-      Temporal.Now.instant().since(date),
-      date.toZonedDateTimeISO(Temporal.Now.timeZoneId())
-    )
+    const durationString = formatAgo(ended_at ?? started_at, trueNow())
     musicSuffix.data = ` (${durationString} ago)`
     return
   }
 
-  const elapsed = state === 'playing' ? now + musicClockOffset - as_of : 0
+  const elapsed = state === 'playing' ? trueNow() - as_of : 0
   const position = Math.min(
     Math.max(position_ms + elapsed, 0),
     track.duration_ms ?? Infinity
@@ -205,19 +177,6 @@ async function connectMusic() {
 
 async function updateGitHub() {
   try {
-    /**
-     * @typedef {Object} GitHubEvent
-     * @property {string} type
-     * @property {{login: string}} actor
-     * @property {{name: string}} repo
-     * @property {string} created_at
-     * @property {Object} payload
-     * @property {string} payload.head
-     * @property {string} payload.ref
-     * @property {Array<{sha: string, message: string}>} [payload.commits]
-     */
-
-    /** @type {GitHubEvent[]} */
     const events = await (
       await fetch('https://api.github.com/users/jeremy46231/events')
     ).json()
@@ -229,97 +188,56 @@ async function updateGitHub() {
             event.type === 'PushEvent' && event.actor.login === 'jeremy46231'
         )
       : null
+    if (!latestPush) throw new Error('No recent push events found')
 
-    if (latestPush) {
-      const repo = latestPush.repo.name
-      const fullSha = latestPush.payload.head
-      const hash = fullSha.substring(0, 7)
-      const link = `https://github.com/${repo}/commit/${fullSha}`
-      let message
-
-      // Check if we have commit message in the payload
-      if (
-        latestPush.payload &&
-        latestPush.payload.commits &&
-        latestPush.payload.commits.length > 0
-      ) {
-        const lastCommit =
-          latestPush.payload.commits[latestPush.payload.commits.length - 1]
-        message = lastCommit.message.split('\n')[0].slice(0, 101)
-        if (message.length > 100) message = message.slice(0, 100) + '…'
+    const repo = latestPush.repo.name
+    const sha = latestPush.payload.head
+    let message = latestPush.payload.commits?.at(-1)?.message
+    if (!message) {
+      const cache = JSON.parse(localStorage.getItem('github_commit_cache'))
+      if (cache?.sha === sha) {
+        message = cache.message
       } else {
-        // Try to get from cache first
-        const cachedData = localStorage.getItem('github_commit_cache')
-        let cache = cachedData ? JSON.parse(cachedData) : null
-
-        if (cache && cache.sha === fullSha) {
-          message = cache.message
-        } else {
-          // Fetch commit details from GitHub API
-          /** @type {{commit: {message: string}}} */
-          const commitData = await (
-            await fetch(
-              `https://api.github.com/repos/${repo}/commits/${fullSha}`
-            )
-          ).json()
-          if (window.stopStatusUpdate) return
-
-          message = commitData.commit.message.split('\n')[0].slice(0, 101)
-          if (message.length > 100) message = message.slice(0, 100) + '…'
-
-          // Cache the result
-          localStorage.setItem(
-            'github_commit_cache',
-            JSON.stringify({ sha: fullSha, message })
-          )
-        }
+        const commit = await (
+          await fetch(`https://api.github.com/repos/${repo}/commits/${sha}`)
+        ).json()
+        if (window.stopStatusUpdate) return
+        message = firstLine(commit.commit.message)
+        localStorage.setItem(
+          'github_commit_cache',
+          JSON.stringify({ sha, message })
+        )
       }
-
-      const date = Temporal.Instant.from(latestPush.created_at)
-      const duration = Temporal.Now.instant().since(date)
-      const durationString = formatDuration(
-        duration,
-        date.toZonedDateTimeISO(Temporal.Now.timeZoneId())
-      )
-
-      githubStatusElement.textContent = ''
-      const linkElement = document.createElement('a')
-      linkElement.href = link
-
-      const commitIDElement = document.createElement('code')
-      commitIDElement.textContent = hash
-      linkElement.append(commitIDElement)
-
-      githubStatusElement.append(linkElement)
-      githubStatusElement.append(`: "${message}" (${durationString} ago)`)
-
-      console.log('GitHub status:', githubStatusElement.innerText)
-    } else {
-      throw new Error('No recent push events found')
     }
 
-    githubElement.classList.remove('loading')
-    githubElement.classList.remove('error')
+    const link = document.createElement('a')
+    link.href = `https://github.com/${repo}/commit/${sha}`
+    const code = document.createElement('code')
+    code.textContent = sha.substring(0, 7)
+    link.append(code)
+    const ago = formatAgo(Date.parse(latestPush.created_at), trueNow())
+    githubStatusElement.replaceChildren(
+      link,
+      `: "${firstLine(message)}" (${ago} ago)`
+    )
+    githubElement.classList.remove('loading', 'error')
   } catch (e) {
     console.error('Error updating GitHub status:', e)
     if (window.stopStatusUpdate) return
     githubElement.classList.remove('loading')
     githubElement.classList.add('error')
-    // Keep the icon, but update text
     githubStatusElement.textContent = 'Error loading GitHub status'
   }
 }
 
-window.stopStatusUpdate = false
 connectMusic()
 ;(async () => {
   while (true) {
     if (window.stopStatusUpdate) break
     updateClock()
     updateMusic()
-    const msLeftInSecond =
-      1000 - (Temporal.Now.instant().epochMilliseconds % 1000)
-    await sleep(msLeftInSecond) // Update every second (aligned with clock)
+    const msLeftInSecond = 1000 - (trueNow() % 1000)
+    await sleep(msLeftInSecond)
   }
 })()
 ;(async () => {
@@ -339,7 +257,10 @@ connectMusic()
   }
 })()
 
-// Helper functions
+function firstLine(text) {
+  const line = text.split('\n')[0]
+  return line.length > 100 ? `${line.slice(0, 100)}…` : line
+}
 
 function formatTime(ms) {
   const seconds = Math.floor(ms / 1000)
@@ -348,37 +269,4 @@ function formatTime(ms) {
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-/**
- * @param {Temporal.Duration} duration
- * @param {Temporal.ZonedDateTime} relativeTo
- */
-function formatDuration(duration, relativeTo) {
-  const roundSettings =
-    Temporal.Duration.compare(duration, { days: 3 }, { relativeTo }) === 1
-      ? { smallestUnit: 'days' }
-      : Temporal.Duration.compare(duration, { minutes: 5 }, { relativeTo }) ===
-          1
-        ? { largestUnit: 'hours', smallestUnit: 'minutes' }
-        : { largestUnit: 'minutes', smallestUnit: 'seconds' }
-  const rounded = duration.round(roundSettings, { relativeTo })
-  const string = rounded.toLocaleString('en', { style: 'long' })
-  return string
-}
-
-/**
- * @param {Temporal.PlainTime} time
- */
-function plainTimeToEmoji(time) {
-  const rounded = time.round({ smallestUnit: 'minutes', roundingIncrement: 30 })
-  const hour = rounded.hour % 12
-  const is30Minutes = rounded.minute === 30
-
-  const hourEmojis = '🕛,🕐,🕑,🕒,🕓,🕔,🕕,🕖,🕗,🕘,🕙,🕚'.split(',')
-  const halfHourEmojis = '🕧,🕜,🕝,🕞,🕟,🕠,🕡,🕢,🕣,🕤,🕥,🕦'.split(',')
-
-  const hourEmoji = is30Minutes ? halfHourEmojis[hour] : hourEmojis[hour]
-
-  return hourEmoji
 }

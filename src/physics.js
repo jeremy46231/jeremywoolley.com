@@ -1,6 +1,6 @@
-async function activatePhysicsEffect(options = {}) {
-  const { createEngine } = await import('/lib/physics-engine.js')
+import { createEngine } from '/lib/physics-engine.js'
 
+export function start(motionPermission, options = {}) {
   const config = {
     shape: 'hull',
     buffer: 1,
@@ -11,16 +11,25 @@ async function activatePhysicsEffect(options = {}) {
     objectFrictionAir: 0.01,
     objectDensity: 0.001,
     gravityScale: 1,
+    motionTimeScale: 1.5,
+    pageFriction: 0.1,
+    pixelsPerMeter: 5000,
+    inertia: 0.4,
+    motionThreshold: 2,
+    rotationThreshold: 45,
     ...options,
   }
 
-  window.stopStatusUpdate = true
   if (document.body.classList.contains('physics-effect-active')) return
   const contentElement = document.querySelector(config.contentSelector)
   if (!contentElement) {
     console.error(`No element matches ${config.contentSelector}`)
     return
   }
+  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  const inkCanvas = document.createElement('canvas')
+  const inkContext = inkCanvas.getContext('2d', { willReadFrequently: true })
+  window.stopStatusUpdate = true
   document.body.classList.add('physics-effect-active')
 
   let physicsObjects = []
@@ -39,7 +48,7 @@ async function activatePhysicsEffect(options = {}) {
       !(parent instanceof HTMLElement) ||
       parent.tagName === 'SCRIPT' ||
       parent.tagName === 'STYLE' ||
-      !parent.checkVisibility() ||
+      !parent.getClientRects().length ||
       parent.classList.contains('physics-object') ||
       parent.classList.contains('physics-placeholder')
     ) {
@@ -62,7 +71,7 @@ async function activatePhysicsEffect(options = {}) {
         const copy = document.createElement('span')
         copy.dataset.physicsPseudo = id
         copy.classList.add('physics-placeholder')
-        node.toggleAttribute(`data-physics-hide-${pseudo}`, true)
+        node.setAttribute(`data-physics-hide-${pseudo}`, '')
         node[pseudo === 'before' ? 'prepend' : 'append'](copy)
         physicsObjects.push({ element: copy })
       }
@@ -140,23 +149,73 @@ async function activatePhysicsEffect(options = {}) {
   }
 
   const engine = createEngine({
-    gravity: config.gravityScale,
     stiffness: config.stiffness,
+    pageFriction: config.pageFriction,
   })
+  engine.setGravity(0, config.gravityScale, 0)
+
+  // webkit reports devicemotion with the opposite sign from the spec
+  const sign = navigator.vendor === 'Apple Computer, Inc.' ? -1 : 1
+  let baseline = null
+  let following = false
+  const vector = (reading) =>
+    [reading?.x, reading?.y, reading?.z].map((value) => (value ?? 0) * sign)
+  const followMotion = (event) => {
+    if (event.accelerationIncludingGravity?.x == null) return
+    const total = vector(event.accelerationIncludingGravity)
+    const motion = vector(event.acceleration)
+    const { alpha, beta, gamma } = event.rotationRate ?? {}
+    baseline ??= total
+    if (!following) {
+      following =
+        Math.hypot(...total.map((value, i) => value - baseline[i])) >
+          config.motionThreshold ||
+        Math.hypot(alpha ?? 0, beta ?? 0, gamma ?? 0) > config.rotationThreshold
+      if (!following) return
+      engine.setTimeScale(config.motionTimeScale)
+    }
+    const time = config.motionTimeScale
+    const gravityScale = config.gravityScale / 9.81
+    const motionScale =
+      (config.pixelsPerMeter * config.inertia) / (1000 * time * time)
+    const [x, y] = total.map(
+      (value, i) => (motion[i] - value) * gravityScale - motion[i] * motionScale
+    )
+    const angle =
+      ((screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI) / 180
+    const cos = Math.cos(angle)
+    const sin = Math.sin(angle)
+    engine.setGravity(
+      x * cos - y * sin,
+      -x * sin - y * cos,
+      (motion[2] - total[2]) * gravityScale
+    )
+    const centre = windowToScreen({
+      x: window.innerWidth / 2,
+      y: window.innerHeight / 2,
+    })
+    engine.setTurn(-((gamma ?? 0) * Math.PI) / 180 / time, centre.x, centre.y)
+  }
+  Promise.resolve(motionPermission ?? 'granted')
+    .then((state) => {
+      if (state === 'granted') {
+        window.addEventListener('devicemotion', followMotion)
+      }
+    })
+    .catch(() => {})
+
   const updateWalls = (immediate = false) =>
     engine.setWalls(
       {
         left: window.screenX,
         right: window.screenX + window.innerWidth,
         floor: window.screenY + window.innerHeight,
+        ceiling: following ? window.screenY : null,
       },
       immediate
     )
   updateWalls(true)
 
-  const inkCanvas = document.createElement('canvas')
-  const inkContext = inkCanvas.getContext('2d', { willReadFrequently: true })
-  const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
   physicsObjects = physicsObjects.filter(({ element, initialRect }) => {
     if (initialRect?.width && initialRect.height) return true
     element.style.display = 'none'
@@ -346,7 +405,10 @@ function convexHull(points) {
   const half = (list) => {
     const hull = []
     for (const point of list) {
-      while (hull.length >= 2 && cross(hull.at(-2), hull.at(-1), point) <= 0) {
+      while (
+        hull.length >= 2 &&
+        cross(hull[hull.length - 2], hull[hull.length - 1], point) <= 0
+      ) {
         hull.pop()
       }
       hull.push(point)
@@ -373,7 +435,7 @@ function expandHull(hull, distance) {
     return outward < 0 ? { x: -n.x, y: -n.y } : n
   }
   return hull.map((point, i) => {
-    const a = normal(hull.at(i - 1), point)
+    const a = normal(hull[(i + hull.length - 1) % hull.length], point)
     const b = normal(point, hull[(i + 1) % hull.length])
     const length = Math.hypot(a.x + b.x, a.y + b.y) || 1
     const direction = { x: (a.x + b.x) / length, y: (a.y + b.y) / length }
@@ -393,5 +455,3 @@ function windowToScreen({ x, y }) {
 function screenToWindow({ x, y }) {
   return { x: x - window.screenX, y: y - window.screenY }
 }
-
-window.activatePhysicsEffect = activatePhysicsEffect

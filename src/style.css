@@ -15,8 +15,10 @@ body {
     sans-serif;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  margin: 32px;
   margin: 2rem;
 
+  max-width: 800px;
   max-width: 50rem;
 }
 a {
@@ -34,17 +36,21 @@ code {
     monospace;
 }
 p {
-  margin-block: 1rem;
+  margin: 16px 0;
+  margin: 1rem 0;
 }
 
 h1 {
-  margin-block-end: 1.5rem;
+  margin-bottom: 24px;
+  margin-bottom: 1.5rem;
   line-height: 1;
 }
 #status {
   list-style: none;
-  padding-inline-start: 1rem;
-  margin-block: 1.5rem;
+  padding-left: 16px;
+  padding-left: 1rem;
+  margin: 24px 0;
+  margin: 1.5rem 0;
   font-size: 0.9em;
 }
 #status .loading {
@@ -60,20 +66,23 @@ footer {
 }
 
 #accounts {
-  padding-inline-start: 1.5em;
+  padding-left: 1.5em;
   list-style: none;
 }
 #accounts li {
   position: relative;
 }
-#accounts li::before {
+#accounts li:before {
   content: '';
   position: absolute;
   left: -13.5px;
   top: 10.5px;
   width: 5px;
   height: 5px;
+  -webkit-border-radius: 50%;
+  -moz-border-radius: 50%;
   border-radius: 50%;
+  background: #000;
   background: currentColor;
 }
 
@@ -100,8 +109,8 @@ body.physics-effect-active a .physics-object {
 }
 
 *,
-*::before,
-*::after {
+*:before,
+*:after {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -122,7 +131,7 @@ select {
   font: inherit;
 }
 button {
-  padding-inline: 0.25em;
+  padding: 0 0.25em;
 }
 
 p,
@@ -132,6 +141,7 @@ h3,
 h4,
 h5,
 h6 {
+  word-wrap: break-word;
   overflow-wrap: break-word;
 }
 

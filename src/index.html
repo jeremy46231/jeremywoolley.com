@@ -1,8 +1,8 @@
+<!doctype html>
 <!--
   hi! this website is pure, static, unminified HTML, CSS, and JS (plus some
   simple /api routes), take a look around :D
 -->
-<!doctype html>
 <html>
   <head>
     <meta charset="utf-8" />
@@ -24,9 +24,11 @@
     <meta property="profile:last_name" content="Woolley" />
     <meta property="profile:gender" content="male" />
 
-    <script src="/main.js" type="module"></script>
-    <script src="/physics.js" type="module"></script>
     <link rel="stylesheet" href="/style.css" />
+    <script src="/main.js" type="module"></script>
+    <link rel="modulepreload" href="/time.js" />
+    <link rel="preconnect" href="https://live.jeremywoolley.com" crossorigin />
+    <link rel="preconnect" href="https://api.github.com" crossorigin />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <noscript>
       <style>
@@ -102,7 +104,15 @@
           >MIT license</a
         >
         <span class="js-only">
-          &mdash; <button onclick="activatePhysicsEffect()">physics</button>
+          &mdash;
+          <button
+            onclick="
+              const motion = window.DeviceMotionEvent?.requestPermission?.()
+              import('/physics.js').then((physics) => physics.start(motion))
+            "
+          >
+            physics
+          </button>
         </span>
       </p>
     </footer>

@@ -37,7 +37,7 @@ export function clockEmoji(epochMs, timeZone) {
   const { hour, minute, second } = zonedParts(epochMs, timeZone)
   const millisecond = ((epochMs % 1000) + 1000) % 1000
   const msOfDay = ((hour * 60 + minute) * 60 + second) * 1000 + millisecond
-  const halfHours = Math.floor((msOfDay + 900_000) / 1_800_000) % 48
+  const halfHours = Math.floor((msOfDay + 900000) / 1800000) % 48
   const emojis = halfHours % 2 ? halfHourEmojis : hourEmojis
   return emojis[Math.floor(halfHours / 2) % 12]
 }
@@ -51,7 +51,7 @@ export function dayDifference(epochMs, timeZone) {
     local.getMonth(),
     local.getDate()
   )
-  return Math.round((zonedDay - localDay) / 86_400_000)
+  return Math.round((zonedDay - localDay) / 86400000)
 }
 
 function addLocalDays(epochMs, days) {
@@ -61,7 +61,7 @@ function addLocalDays(epochMs, days) {
 }
 
 function roundLocalDays(fromMs, toMs) {
-  let days = Math.floor((toMs - fromMs) / 86_400_000)
+  let days = Math.floor((toMs - fromMs) / 86400000)
   while (addLocalDays(fromMs, days) > toMs) days--
   while (addLocalDays(fromMs, days + 1) <= toMs) days++
   const start = addLocalDays(fromMs, days)
@@ -74,8 +74,8 @@ export function formatAgo(fromMs, nowMs) {
   let units
   if (nowMs > addLocalDays(fromMs, 3)) {
     units = [['day', roundLocalDays(fromMs, nowMs)]]
-  } else if (elapsed > 300_000) {
-    const minutes = Math.floor((elapsed + 30_000) / 60_000)
+  } else if (elapsed > 300000) {
+    const minutes = Math.floor((elapsed + 30000) / 60000)
     units = [
       ['hour', Math.floor(minutes / 60)],
       ['minute', minutes % 60],

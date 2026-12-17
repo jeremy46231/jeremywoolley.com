@@ -95,18 +95,19 @@ function receiveMusic(message) {
 }
 
 function renderMusic() {
-  const track = musicState?.track
-  if (!track?.title) {
+  const track = musicState && musicState.track
+  if (!track || !track.title) {
     musicStatusElement.textContent = ''
     musicSuffix = null
     return
   }
 
-  const artists = (track.artists ?? [])
+  const artists = (track.artists || [])
     .map((artist) => artist.name)
     .filter(Boolean)
     .join(', ')
-  const href = track.links?.spotify ?? track.links?.youtube
+  const links = track.links || {}
+  const href = links.spotify != null ? links.spotify : links.youtube
   const link = document.createElement(href ? 'a' : 'span')
   if (href) link.href = href
   link.textContent = artists ? `${track.title} by ${artists}` : track.title
@@ -125,8 +126,8 @@ function renderMusic() {
 function updateMusic() {
   const now = Date.now()
   const sinceContact = now - musicLastContact
-  if (!musicState && sinceContact <= 10_000) return
-  const hidden = !musicSuffix || sinceContact > 120_000
+  if (!musicState && sinceContact <= 10000) return
+  const hidden = !musicSuffix || sinceContact > 120000
 
   musicElement.classList.remove('loading')
   musicElement.style.display = hidden ? 'none' : ''
@@ -134,7 +135,10 @@ function updateMusic() {
 
   const { state, track, position_ms, as_of, started_at, ended_at } = musicState
   if (state === 'stopped') {
-    const durationString = formatAgo(ended_at ?? started_at, trueNow())
+    const durationString = formatAgo(
+      ended_at != null ? ended_at : started_at,
+      trueNow()
+    )
     musicSuffix.data = ` (${durationString} ago)`
     return
   }
@@ -142,7 +146,7 @@ function updateMusic() {
   const elapsed = state === 'playing' ? trueNow() - as_of : 0
   const position = Math.min(
     Math.max(position_ms + elapsed, 0),
-    track.duration_ms ?? Infinity
+    track.duration_ms != null ? track.duration_ms : Infinity
   )
   musicSuffix.data = track.duration_ms
     ? ` (${formatTime(position)} / ${formatTime(track.duration_ms)})`
@@ -169,7 +173,7 @@ async function connectMusic() {
     })
     socket.addEventListener('close', () => {
       setTimeout(open, delay)
-      delay = Math.min(delay * 2, 30_000)
+      delay = Math.min(delay * 2, 30000)
     })
   }
   open()
@@ -192,22 +196,21 @@ async function updateGitHub() {
 
     const repo = latestPush.repo.name
     const sha = latestPush.payload.head
-    let message = latestPush.payload.commits?.at(-1)?.message
-    if (!message) {
-      const cache = JSON.parse(localStorage.getItem('github_commit_cache'))
-      if (cache?.sha === sha) {
-        message = cache.message
-      } else {
-        const commit = await (
-          await fetch(`https://api.github.com/repos/${repo}/commits/${sha}`)
-        ).json()
-        if (window.stopStatusUpdate) return
-        message = firstLine(commit.commit.message)
-        localStorage.setItem(
-          'github_commit_cache',
-          JSON.stringify({ sha, message })
-        )
-      }
+    let message
+    const cache = JSON.parse(localStorage.getItem('github_commit_cache'))
+    if (cache && cache.sha === sha) {
+      message = cache.message
+    } else {
+      const commit = await (
+        await fetch(`https://api.github.com/repos/${repo}/commits/${sha}`)
+      ).json()
+      if (window.stopStatusUpdate) return
+      const line = commit.commit.message.split('\n')[0]
+      message = line.length > 100 ? `${line.slice(0, 100)}…` : line
+      localStorage.setItem(
+        'github_commit_cache',
+        JSON.stringify({ sha, message })
+      )
     }
 
     const link = document.createElement('a')
@@ -216,10 +219,8 @@ async function updateGitHub() {
     code.textContent = sha.substring(0, 7)
     link.append(code)
     const ago = formatAgo(Date.parse(latestPush.created_at), trueNow())
-    githubStatusElement.replaceChildren(
-      link,
-      `: "${firstLine(message)}" (${ago} ago)`
-    )
+    githubStatusElement.textContent = ''
+    githubStatusElement.append(link, `: "${message}" (${ago} ago)`)
     githubElement.classList.remove('loading', 'error')
   } catch (e) {
     console.error('Error updating GitHub status:', e)
@@ -245,7 +246,7 @@ connectMusic()
     while (document.visibilityState !== 'visible') await sleep(500)
     if (window.stopStatusUpdate) break
     await updateSlack()
-    await sleep(30_000)
+    await sleep(30000)
   }
 })()
 ;(async () => {
@@ -253,14 +254,9 @@ connectMusic()
     while (document.visibilityState !== 'visible') await sleep(500)
     if (window.stopStatusUpdate) break
     await updateGitHub()
-    await sleep(90_000)
+    await sleep(90000)
   }
 })()
-
-function firstLine(text) {
-  const line = text.split('\n')[0]
-  return line.length > 100 ? `${line.slice(0, 100)}…` : line
-}
 
 function formatTime(ms) {
   const seconds = Math.floor(ms / 1000)

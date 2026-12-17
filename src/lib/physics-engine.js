@@ -237,7 +237,13 @@ function makeWall(nx, ny) {
   }
 }
 
-export function createEngine({ gravity = 1, stiffness = 0.1 } = {}) {
+export function createEngine({
+  stiffness = 0.1,
+  pageFriction = 0,
+  timeScale = 1,
+} = {}) {
+  const gravity = { x: 0, y: 1, into: 0 }
+  const page = { turn: 0, x: 0, y: 0 }
   const bodies = []
   const pairs = new Map()
   const walls = {
@@ -292,10 +298,20 @@ export function createEngine({ gravity = 1, stiffness = 0.1 } = {}) {
     return body
   }
 
-  function setWalls({ left, right, floor }, immediate = false) {
+  function setWalls({ left, right, floor, ceiling }, immediate = false) {
     walls.left.target = left
     walls.right.target = right
     walls.floor.target = floor
+    if (ceiling == null) {
+      delete walls.ceiling
+    } else {
+      if (!walls.ceiling) {
+        walls.ceiling = makeWall(0, 1)
+        walls.ceiling.offset = ceiling
+        placeWall(walls.ceiling, 0)
+      }
+      walls.ceiling.target = ceiling
+    }
     if (immediate) {
       for (const wall of Object.values(walls)) {
         wall.offset = wall.target
@@ -456,6 +472,7 @@ export function createEngine({ gravity = 1, stiffness = 0.1 } = {}) {
         floor: a.bounds.max.y > walls.floor.position.y,
         left: a.bounds.min.x < walls.left.position.x,
         right: a.bounds.max.x > walls.right.position.x,
+        ceiling: walls.ceiling && a.bounds.min.y < walls.ceiling.position.y,
       }
       for (const [name, wall] of Object.entries(walls)) {
         if (!reaches[name]) continue
@@ -667,13 +684,75 @@ export function createEngine({ gravity = 1, stiffness = 0.1 } = {}) {
     }
   }
 
-  function integrate(body) {
+  function setTimeScale(next) {
+    const ratio = timeScale / next
+    for (const body of bodies) {
+      const { position, positionPrev } = body
+      positionPrev.x = position.x - (position.x - positionPrev.x) * ratio
+      positionPrev.y = position.y - (position.y - positionPrev.y) * ratio
+      body.anglePrev = body.angle - (body.angle - body.anglePrev) * ratio
+    }
+    for (const wall of Object.values(walls)) wall.speed *= ratio
+    accumulator /= ratio
+    timeScale = next
+  }
+
+  function setTurn(rate, x, y) {
+    page.turn = rate
+    page.x = x
+    page.y = y
+  }
+
+  function turned(point, turn) {
+    const cos = Math.cos(turn)
+    const sin = Math.sin(turn)
+    const dx = point.x - page.x
+    const dy = point.y - page.y
+    return { x: page.x + dx * cos + dy * sin, y: page.y - dx * sin + dy * cos }
+  }
+
+  function turnBody(body, turn) {
+    const next = turned(body.position, turn)
+    const dx = next.x - body.position.x
+    const dy = next.y - body.position.y
+    const previous = turned(body.positionPrev, turn)
+    body.position.x = next.x
+    body.position.y = next.y
+    body.positionPrev.x = previous.x
+    body.positionPrev.y = previous.y
+    body.angle -= turn
+    body.anglePrev -= turn
+    moveVertices(body, dx, dy, -turn)
+  }
+
+  function setGravity(x, y, into) {
+    gravity.x = x
+    gravity.y = y
+    gravity.into = Math.abs(into)
+  }
+
+  function integrate(body, turn) {
     const air = 1 - body.frictionAir
-    const vx = (body.position.x - body.positionPrev.x) * air
-    const vy =
-      (body.position.y - body.positionPrev.y) * air +
-      gravity * (0.001 * baseDelta * baseDelta)
-    const spin = (body.angle - body.anglePrev) * air
+    const scale = 0.001 * baseDelta * baseDelta
+    let vx = (body.position.x - body.positionPrev.x) * air + gravity.x * scale
+    let vy = (body.position.y - body.positionPrev.y) * air + gravity.y * scale
+    let spin = (body.angle - body.anglePrev) * air
+    const grip = pageFriction * gravity.into * scale
+    if (grip) {
+      const to = turn ? turned(body.position, -turn) : body.position
+      const pageX = to.x - body.position.x
+      const pageY = to.y - body.position.y
+      const slipX = vx - pageX
+      const slipY = vy - pageY
+      const speed = Math.hypot(slipX, slipY)
+      const kept = speed > grip ? (speed - grip) / speed : 0
+      vx = pageX + slipX * kept
+      vy = pageY + slipY * kept
+      const slipSpin = spin - turn
+      const limit = grip / Math.sqrt(body.inverseMass / body.inverseInertia)
+      spin =
+        turn + Math.sign(slipSpin) * Math.max(Math.abs(slipSpin) - limit, 0)
+    }
     body.positionPrev.x = body.position.x
     body.positionPrev.y = body.position.y
     body.anglePrev = body.angle
@@ -690,7 +769,9 @@ export function createEngine({ gravity = 1, stiffness = 0.1 } = {}) {
     moveWalls()
     updatePointer()
     const start = pointer.body && { ...pointer.body.position }
-    for (const body of bodies) integrate(body)
+    const turn = page.turn * (baseDelta / 1000)
+    if (turn) for (const body of bodies) turnBody(body, turn)
+    for (const body of bodies) integrate(body, turn)
     solvePointer()
     sweep(start)
     detectCollisions()
@@ -706,7 +787,7 @@ export function createEngine({ gravity = 1, stiffness = 0.1 } = {}) {
   }
 
   function step(elapsed) {
-    accumulator += Math.min(Math.max(elapsed, 0), 100)
+    accumulator += Math.min(Math.max(elapsed, 0), 100) * timeScale
     while (accumulator >= baseDelta) {
       for (const body of bodies) {
         body.renderFrom.x = body.position.x
@@ -725,5 +806,13 @@ export function createEngine({ gravity = 1, stiffness = 0.1 } = {}) {
     }
   }
 
-  return { addBody, setWalls, setPointer, step }
+  return {
+    addBody,
+    setWalls,
+    setPointer,
+    setGravity,
+    setTimeScale,
+    setTurn,
+    step,
+  }
 }
